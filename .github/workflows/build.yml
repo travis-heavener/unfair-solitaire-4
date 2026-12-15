@@ -7,6 +7,14 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# Cancel obsolete builds before they can deploy; PR checks have separate groups.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: true
+
 jobs:
   Build:
     runs-on: ubuntu-latest
@@ -14,8 +22,13 @@ jobs:
       - uses: actions/checkout@v7
 
       #################### BUILD ####################
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+
       - name: Install Node Packages
-        run: npm i
+        run: npm ci
 
       - name: Transpile TypeScript
         run: npx tsc
@@ -56,6 +69,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
       - name: Download Built Public Directory
         uses: actions/download-artifact@v7
         with:
@@ -65,13 +82,23 @@ jobs:
       #################### DEPLOY ####################
 
       - name: Install Vercel CLI
-        run: npm install --global vercel@latest
+        run: npm install --global vercel@68.2.0
 
       - name: Pull Vercel Environment Information
         run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Build Project Artifacts
         run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Verify deployment contains the validated site
+        run: diff -qr public/ .vercel/output/static/
+
+      - name: Verify this commit is still the tip of main
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" || {
+            echo "Refusing to deploy an out-of-date commit."
+            exit 1
+          }
 
       - name: Deploy Project Artifacts to Vercel
         run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
