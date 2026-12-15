@@ -65,6 +65,7 @@ html {
 
     margin: auto;
     position: absolute;
+    z-index: 0;
     top: 0;
     left: 0;
     right: 0;
@@ -168,6 +169,7 @@ html {
     align-items: center;
 
     position: absolute;
+    z-index: 10000000;
     left: 5%;
     right: 5%;
     bottom: 0;

@@ -379,7 +379,7 @@ const uncoverCardFromStock = (): Promise<void> => {
         $(waste).append(elem);
 
         // Start animation
-        if (!(getHandicapID() === 7 && cards[index].getValue() === "Fish") ||
+        if (!(getHandicapID() === 7 && cards[index].getValue() === "Fish") &&
             !(getHandicapID() === 15 && cards[index].is7ofSpades())) {
             $(elem).css("animation", "cycleCardFromDeck 100ms linear");
             setTimeout(() => cards[index].uncover(), 50); // Uncover halfway through
@@ -390,9 +390,10 @@ const uncoverCardFromStock = (): Promise<void> => {
             }, 100);
         } else { // Uncover as-is
             $(stock).append(elem);
-            cards[index].uncover(true).then(() => res());
-            unlockAnimations(); // Unlock animations
-            res();
+            cards[index].uncover(true).then(() => {
+                unlockAnimations();
+                res();
+            });
         }
 
         // Update state
@@ -606,7 +607,7 @@ const triggerWinSequence = () => {
 // Used to check if autocomplete is available
 let isAutocompleting = false;
 export const checkForAutocomplete = () => {
-    if (isAutocompleting || getDifficulty() === "Normal" || getDifficulty() === "Insane") return;
+    if (isAutocompleting || getDifficulty() === "Insane") return;
 
     // Check if each card is uncovered
     const columns = $(".tableau");
@@ -644,7 +645,7 @@ const beginAutocomplete = async () => {
     const waste = $("#waste")[0];
 
     outerLoop:
-    do {
+    while (!checkForWinCondition()) {
         // Check each column
         for (let i = 0; i < columns.length; ++i) {
             if (columns[i].childElementCount === 0) continue;
@@ -658,6 +659,7 @@ const beginAutocomplete = async () => {
                 if (canStackOnElem(card, foundation[j])) {
                     // Move to foundation
                     await animateCardElemMove(card.getElement(), foundation[j]);
+                    incrementMoves();
                     await wait(100);
                     continue outerLoop;
                 }
@@ -670,7 +672,9 @@ const beginAutocomplete = async () => {
         // Check the top of the waste
         if (waste.childElementCount === 0 && stock.childElementCount > 0) {
             await uncoverCardFromStock(); // Draw first card from stock
+            saveHistoryState();
             await wait(100);
+            if (waste.childElementCount === 0) continue outerLoop;
         }
 
         const topWasteIndex = getCardIndexFromElem(waste.lastChild);
@@ -679,6 +683,7 @@ const beginAutocomplete = async () => {
             if (canStackOnElem(topWasteCard, foundation[i])) {
                 // Move to foundation
                 await animateCardElemMove(topWasteCard.getElement(), foundation[i]);
+                incrementMoves();
                 await wait(100);
                 continue outerLoop;
             }
@@ -687,11 +692,13 @@ const beginAutocomplete = async () => {
         // Otherwise, can't stack on the foundation yet so cycle the stock to next card
         if (stock.childElementCount === 0) {
             await moveWasteToStock(); // Reset deck
+            saveHistoryState();
             await wait(100);
         }
         await uncoverCardFromStock(); // Cycle stock to next card
+        saveHistoryState();
         await wait(100);
-    } while (!checkForWinCondition());
+    }
 
     // Unlock autocompleting flag
     isAutocompleting = false;
